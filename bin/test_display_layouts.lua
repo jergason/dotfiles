@@ -5,9 +5,12 @@ local function session()
     return { start = function(self) return self end, callback = callback }
   end
   local layouts = {
-    signature = function() return state.setup end,
+    topology = function() return state.setup .. (state.arrangement or "") end,
     hasProfile = function() return state.profile end,
     restore = function() state.restores = state.restores + 1 end,
+    startPlacement = function() end,
+    pausePlacement = function() state.placementPaused = true end,
+    resumePlacement = function() state.placementPaused = false end,
   }
   local env = setmetatable({
     require = function() end,
@@ -38,7 +41,9 @@ local function session()
         watcher = { new = watcher, systemDidWake = 1, screensDidWake = 2, screensDidUnlock = 3 },
       },
       application = { get = function() return true end },
-      eventtap = { keyStroke = function(_, key) table.insert(state.keys, key) end },
+      eventtap = {
+        keyStroke = function(_, key) table.insert(state.keys, key) end,
+      },
       autoLaunch = function() end,
     },
   }, { __index = _G })
@@ -71,6 +76,12 @@ assert(quick.restores == 1, "A quick unplug/replug must restore the work profile
 quick.change("work", 3, true)
 quick.settle()
 assert(quick.restores == 1, "An unchanged setup must not trigger repeated restores")
+quick.arrangement = "moved"
+quick.change("work", 3, true)
+assert(quick.placementPaused, "New window placement must wait for the displays to settle")
+quick.settle()
+assert(quick.restores == 2 and not quick.placementPaused,
+  "Rearranging the same displays must restore the profile and resume placement")
 
 local home = session()
 home.change("home", 3, false)

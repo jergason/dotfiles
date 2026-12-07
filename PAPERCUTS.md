@@ -71,3 +71,7 @@ ai/install-codex-accounts.sh links both accounts to the same config.toml. When t
 
 The AI account instructions assumed a Finder double-click always started the work profile. Finder can focus the existing personal process, so ChatGPT Work now targets the work instance explicitly.
 
+2026-12-04T18:28:09.625Z - codex - Jamison Dance
+
+bin/test_display_layouts.lua loads the full Hammerspoon config, but its fake hs environment missed the Slack and Claude shortcut setup. Stub those entry points so the display watcher checks still run.
+

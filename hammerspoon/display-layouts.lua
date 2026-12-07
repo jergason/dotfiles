@@ -268,6 +268,116 @@ function M.restore(quiet)
   return result
 end
 
+local function sameDesktop(a, b)
+  return a.screen == b.screen and a.spaces[1] == b.spaces[1]
+end
+
+local function defaultDesktop(profile, bundle, title)
+  local first, titled, multiple, multipleWithTitle
+  for _, item in ipairs(profile.windows) do
+    if item.bundle == bundle then
+      first = first or item
+      multiple = multiple or not sameDesktop(first, item)
+      if title and title ~= "" and item.title == title then
+        titled = titled or item
+        multipleWithTitle = multipleWithTitle or not sameDesktop(titled, item)
+      end
+    end
+  end
+  if not multiple then return first end
+  if not multipleWithTitle then return titled end
+end
+
+local pending, placementPaused, placementTimer = {}, false, nil
+
+function M.pausePlacement()
+  placementPaused = true
+  if placementTimer then placementTimer:stop() end
+end
+
+function M.resumePlacement()
+  placementPaused = false
+  if next(pending) then placementTimer:start() end
+end
+
+local function placeNewWindows()
+  if placementPaused or hs.caffeinate.sessionProperties().CGSSessionScreenIsLocked then return end
+  local batch = pending
+  pending = {}
+  local profile = profiles[M.signature()]
+  if not profile or not hs.spaces.screensHaveSeparateSpaces() then return end
+
+  local targets = targetsFor(profile)
+  local assignments = {}
+  local function retry(id, entry, problem)
+    if entry.attempt < 3 then
+      pending[id] = { window = entry.window, attempt = entry.attempt + 1 }
+    else
+      print("Display layouts: Window " .. id .. ": " .. problem)
+    end
+  end
+  for id, entry in pairs(batch) do
+    local window = entry.window
+    local app = standardApp(window)
+    local bundle = app and app:bundleID()
+    local preferred = bundle and defaultDesktop(profile, bundle, window:title())
+    if preferred then
+      local spaces = hs.spaces.windowSpaces(window) or {}
+      local current = onlyUserSpace(spaces)
+      local target = windowTarget(targets, preferred)
+      if #spaces == 0 then
+        retry(id, entry, "new window has no desktop yet")
+      elseif current and not target then
+        print("Display layouts: " .. bundle .. ": saved desktop has no match on this display")
+      elseif current and current ~= target then
+        assignments[#assignments + 1] = { window = window, space = target }
+      end
+    end
+  end
+  local failures = desktops.assign(assignments)
+  for _, failure in ipairs(failures) do print("Display layouts: " .. failure) end
+  for _, a in ipairs(assignments) do
+    local id = a.window:id()
+    if id and userSpace(a.window) ~= a.space then
+      retry(id, batch[id], "new window did not land on its saved desktop")
+    end
+  end
+  if next(pending) then placementTimer:start() end
+end
+
+function M.startPlacement()
+  if placementTimer then return end
+  placementTimer = hs.timer.delayed.new(0.5, placeNewWindows)
+  local seen = {}
+  -- A window filter can discover a pre-existing window when its Space is first
+  -- shown. Seed IDs from WindowServer as well as the windows AX can already see.
+  for _, spaces in pairs(hs.spaces.allSpaces() or {}) do
+    for _, space in ipairs(spaces) do
+      for _, id in ipairs(hs.spaces.windowsForSpace(space) or {}) do seen[id] = true end
+    end
+  end
+  for _, window in ipairs(M.windows:getWindows()) do
+    local id = window:id()
+    if id then seen[id] = true end
+  end
+  local filter = hs.window.filter
+  M.windows:subscribe({
+    [filter.windowCreated] = function(window)
+      local id = window:id()
+      if not id or seen[id] then return end
+      seen[id] = true
+      local app = standardApp(window)
+      if not app or not app:bundleID() then return end
+      pending[id] = { window = window, attempt = 1 }
+      if not placementPaused then placementTimer:start() end
+    end,
+    [filter.windowDestroyed] = function(window)
+      local id = window:id()
+      if id then seen[id], pending[id] = nil, nil end
+    end,
+  })
+end
+
 M.menu = hs.menubar.new():setTitle("Layouts"):setMenu(function()
   local current = profiles[M.signature()]
   return {

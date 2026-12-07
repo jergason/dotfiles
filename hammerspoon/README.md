@@ -1,6 +1,6 @@
 # Hammerspoon
 
-Hammerspoon restores window layouts when monitors change.
+This Hammerspoon config restores window layouts when monitors change and puts new windows on their saved macOS desktops (Spaces).
 
 ## Install and check Hammerspoon
 
@@ -29,6 +29,8 @@ Hammerspoon restores the matching profile five seconds after the last display ev
 Profiles contain window sizes, positions, desktop assignments, and the active desktop on each display. Hammerspoon stores them locally under `displayLayouts.v1`, including window titles.
 
 Restore works with windows you already have open. It matches them by process and window ID, then uses titles that are unique among the remaining saved and open windows for each app. If an app has one saved window and one unmatched open window, it can match by app alone. Restore skips ambiguous matches, native full-screen windows, and windows assigned to all desktops.
+
+When you open a window for an app saved in the profile for the connected monitors, Hammerspoon sends it to the saved desktop without switching the desktop you're viewing. If the app was saved on several desktops, the title match must point to exactly one of them. To update where the app opens, arrange its windows and save the layout again.
 
 ### Desktop settings and limits
 

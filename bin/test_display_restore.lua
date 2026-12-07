@@ -40,7 +40,7 @@ local windowSpaces = { [1] = { 1 }, [2] = { 1 }, [3] = { 10 } }
 local shownAfterRestore = { A = 1, B = 10 }
 local currentDesktops = { A = { 1, 2 }, B = { 10 } }
 
-local calls, brokenCalls, verify = {}, {}, nil
+local calls, brokenCalls, verify, place, subscribers = {}, {}, nil, nil, nil
 local desktops = {
   list = function(uuid) return currentDesktops[uuid] end,
   ensureCount = function(wanted) calls.wanted = wanted return { "Cannot create desktops" } end,
@@ -54,9 +54,17 @@ end
 local hs = {
   fnutils = fnutils,
   settings = { get = function() return { ["A:B"] = profile } end, set = function() end },
-  window = { filter = { new = function()
-    return { setDefaultFilter = function(self) return self end, getWindows = function() return windows end }
-  end } },
+  window = { filter = {
+    windowCreated = "created",
+    windowDestroyed = "destroyed",
+    new = function()
+      return {
+        setDefaultFilter = function(self) return self end,
+        getWindows = function() return windows end,
+        subscribe = function(_, callbacks) subscribers = callbacks end,
+      }
+    end,
+  } },
   screen = {
     allScreens = function()
       return fnutils.imap({ "A", "B" }, function(uuid)
@@ -70,12 +78,23 @@ local hs = {
     screensHaveSeparateSpaces = function() return true end,
     windowSpaces = function(window) return windowSpaces[window:id()] or {} end,
     spaceType = function() return "user" end,
+    allSpaces = function() return currentDesktops end,
+    windowsForSpace = function(space) return space == 10 and { 98 } or {} end,
     activeSpaceOnScreen = function(uuid) return shownAfterRestore[uuid] end,
     moveWindowToSpace = broken("moveWindowToSpace"),
     gotoSpace = broken("gotoSpace"),
     addSpaceToScreen = broken("addSpaceToScreen"),
   },
-  timer = { doAfter = function(_, fn) verify = fn return { stop = function() end } end },
+  timer = {
+    doAfter = function(_, fn) verify = fn return { stop = function() end } end,
+    delayed = { new = function(_, fn)
+      return {
+        start = function() place = fn end,
+        stop = function() place = nil end,
+      }
+    end },
+  },
+  caffeinate = { sessionProperties = function() return {} end },
   alert = { show = function() end },
   menubar = { new = function()
     local menu = {}
@@ -137,4 +156,46 @@ assert(layouts.restore(true).restored == 4, "An exact match must be reserved bef
 windows[1], windows[4] = exact, nil
 profile.windows[#profile.windows] = nil
 
+-- Put a replacement in the editor's old slot and verify that new windows
+-- use the same desktop resolution as full restore, without switching Spaces.
+currentDesktops.A = { 1, 2, 3 }
+calls.assignments, calls.active = {}, nil
+desktops.assign = function(assignments)
+  calls.assignments = assignments
+  for _, a in ipairs(assignments) do windowSpaces[a.window:id()] = { a.space } end
+  return {}
+end
+layouts.startPlacement()
+subscribers.created(exact)
+subscribers.created(fakeWindow(98, "editor"))
+assert(not place, "Windows open before the watcher started must stay where they are")
+
+local newEditor = fakeWindow(99, "editor", "Different title")
+windowSpaces[99], windowSpaces[100], windowSpaces[101] = { 10 }, { 10 }, { 1, 10 }
+subscribers.created(newEditor)
+subscribers.created(fakeWindow(100, "unlisted"))
+subscribers.created(fakeWindow(101, "editor", "Sticky window"))
+layouts.pausePlacement()
+assert(not place, "A pending window must wait while the displays settle")
+layouts.resumePlacement()
+place()
+assert(#calls.assignments == 1 and calls.assignments[1].window == newEditor
+  and windowSpaces[99][1] == 2 and not calls.active,
+  "Only new windows with a saved destination move, and the visible desktop stays put")
+
+profile.windows[#profile.windows + 1] = duplicate
+local namedEditor, unknownEditor = fakeWindow(102, "editor", "editor1"), fakeWindow(103, "editor", "Untitled")
+windowSpaces[102], windowSpaces[103] = { 3 }, { 3 }
+subscribers.created(namedEditor)
+subscribers.created(unknownEditor)
+place()
+assert(#calls.assignments == 0,
+  "A new window cannot choose between saved desktops with duplicate titles or no matching title")
+duplicate.title = "Second project"
+local secondEditor = fakeWindow(104, "editor", "Second project")
+windowSpaces[104] = { 3 }
+subscribers.created(secondEditor)
+place()
+assert(#calls.assignments == 1 and windowSpaces[104][1] == 10,
+  "A unique title can place a new window for an app with multiple desktops")
 print("Display restore checks passed")

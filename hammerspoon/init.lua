@@ -7,7 +7,7 @@ if configFile:sub(1, 1) ~= "/" then configFile = hs.configdir .. "/" .. configFi
 displayLayouts = dofile(configFile:match("^(.*)/") .. "/display-layouts.lua")
 
 local previousCount = #hs.screen.allScreens()
-local previousSetup = displayLayouts.signature()
+local previousSetup = displayLayouts.topology()
 local setupChanged = false
 local modifiers = { "alt", "shift" }
 
@@ -26,7 +26,7 @@ amethystMonitor.settle = hs.timer.delayed.new(5, function()
   if hs.caffeinate.sessionProperties().CGSSessionScreenIsLocked then return end
   local count = #hs.screen.allScreens()
   local becameSingle = previousCount > 1 and count == 1
-  local setup = displayLayouts.signature()
+  local setup = displayLayouts.topology()
   local changed = setupChanged or previousSetup ~= setup
   setupChanged = false
   previousCount = count
@@ -38,11 +38,13 @@ amethystMonitor.settle = hs.timer.delayed.new(5, function()
     hs.eventtap.keyStroke(modifiers, "d", 0)
     amethystMonitor.reflow:start()
   end
+  displayLayouts.resumePlacement()
 end)
 
 local function screenChanged()
   -- A quick unplug/replug can return to the same setup before settling.
-  setupChanged = setupChanged or displayLayouts.signature() ~= previousSetup
+  setupChanged = setupChanged or displayLayouts.topology() ~= previousSetup
+  displayLayouts.pausePlacement()
   amethystMonitor.reflow:stop()
   amethystMonitor.settle:start()
 end
@@ -57,6 +59,8 @@ amethystMonitor.wake = hs.caffeinate.watcher.new(function(event)
     amethystMonitor.settle:start()
   end
 end):start()
+
+displayLayouts.startPlacement()
 
 hs.autoLaunch(true)
 print("Amethyst monitor watcher loaded; displays: " .. previousCount)
