@@ -22,13 +22,13 @@ The **Layouts** menu must appear in the menu bar. If a check fails, reload the c
 
 ## Save and restore window layouts
 
-Arrange your windows and desktops. Select **Layouts > Save current layout…** and enter a name such as `Work` or `Home`. Each connected monitor set has one profile. Save again with those monitors connected to update it.
+Arrange your windows and desktops. Select **Layouts > Save current layout…** and enter a profile name such as `Work` or `Home`. Saving again with the same monitors connected replaces that profile, regardless of its name.
 
 Hammerspoon restores the matching profile five seconds after the last display event. It also restores after wake. If the screen is locked at that point, restore waits until you unlock it. To restore manually, select **Layouts > Restore saved layout**.
 
 Profiles contain window sizes, positions, desktop assignments, and the active desktop on each display. Hammerspoon stores them locally under `displayLayouts.v1`, including window titles.
 
-The restore matches open windows by process and window ID, then by app and title. If an app has one saved window and one unmatched open window, it can match by app alone. Restore skips ambiguous matches and does not reopen closed apps. Native full-screen windows and windows assigned to all desktops are excluded.
+Restore works with windows you already have open. It matches them by process and window ID, then uses titles that are unique among the remaining saved and open windows for each app. If an app has one saved window and one unmatched open window, it can match by app alone. Restore skips ambiguous matches, native full-screen windows, and windows assigned to all desktops.
 
 ### Desktop settings and limits
 
@@ -41,7 +41,7 @@ Hammerspoon 1.1.1's own desktop changes don't work on macOS 27. On macOS 26.6 an
 - `move-window-space` moves windows between desktops. `desktops.lua` builds it from `move-window-space.m` into `hammerspoon/.build/` the first time it moves a window, and again after the source changes. The build needs the Xcode Command Line Tools. Without them, restore still positions windows and reports the build failure.
 - `desktops.lua` creates desktops and switches the shown desktop by pressing buttons in Mission Control, so Mission Control flashes open. Creating desktops opens it once. Each display that shows the wrong desktop opens it once more.
 
-If a desktop can't be created, restore still positions every window and reports each window it couldn't put on its desktop. One second after a restore, it checks each window's desktop and each display's shown desktop. It reports anything that didn't stick in the Console.
+Restore uses the saved desktop ID while it exists on the saved display. If macOS replaces it, restore uses the same slot in the Mission Control row if that slot hasn't already matched another saved desktop. Restore tries to add desktops if a monitor has fewer than the profile saved. If a desktop can't be restored, Hammerspoon can still position the matched window. It checks the final layout and logs mismatches in the Console.
 
 To change desktops from config code, call `desktops.lua`, not `hs.spaces.moveWindowToSpace`, `gotoSpace`, or `addSpaceToScreen`. `bin/test_display_restore.lua` fails if `display-layouts.lua` calls them.
 

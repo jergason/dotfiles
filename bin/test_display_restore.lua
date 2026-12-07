@@ -9,16 +9,17 @@ local function sameFrame(a, b)
   return a ~= nil and a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h
 end
 
-local function fakeWindow(id, bundle)
-  local window = { frames = {} }
+local function fakeWindow(id, bundle, title)
+  local window = { frames = {}, bundle = bundle }
   function window.id() return id end
-  function window.title() return bundle .. id end
+  function window.title() return title or bundle .. id end
   function window.isStandard() return true end
   function window.isFullScreen() return false end
   function window.application()
     return { pid = function() return 1 end, bundleID = function() return bundle end }
   end
   function window.setFrame(_, frame) window.frames[#window.frames + 1] = frame end
+  function window.frame() return window.frames[#window.frames] end
   return window
 end
 
@@ -35,12 +36,13 @@ local profile = { name = "Home", screens = {
       frame = { x = 120, y = 0, w = 50, h = 50 } } } }
 local screenFrames = { A = { x = 0, y = 0, w = 100, h = 100 }, B = { x = 200, y = 0, w = 100, h = 100 } }
 local windows = { fakeWindow(1, "editor"), fakeWindow(2, "chat"), fakeWindow(3, "mail") }
-local spacesAfterRestore = { [1] = { 1 }, [3] = { 10 } }
+local windowSpaces = { [1] = { 1 }, [2] = { 1 }, [3] = { 10 } }
 local shownAfterRestore = { A = 1, B = 10 }
+local currentDesktops = { A = { 1, 2 }, B = { 10 } }
 
 local calls, brokenCalls, verify = {}, {}, nil
 local desktops = {
-  list = function(uuid) return ({ A = { 1, 2 }, B = { 10 } })[uuid] end,
+  list = function(uuid) return currentDesktops[uuid] end,
   ensureCount = function(wanted) calls.wanted = wanted return { "Cannot create desktops" } end,
   assign = function(assignments) calls.assignments = assignments return {} end,
   activate = function(active) calls.active = active return {} end,
@@ -66,7 +68,8 @@ local hs = {
   },
   spaces = {
     screensHaveSeparateSpaces = function() return true end,
-    windowSpaces = function(window) return spacesAfterRestore[window:id()] or {} end,
+    windowSpaces = function(window) return windowSpaces[window:id()] or {} end,
+    spaceType = function() return "user" end,
     activeSpaceOnScreen = function(uuid) return shownAfterRestore[uuid] end,
     moveWindowToSpace = broken("moveWindowToSpace"),
     gotoSpace = broken("gotoSpace"),
@@ -113,4 +116,25 @@ local reported = table.concat(result.failures, "\n")
 assert(result.verified and #result.failures == 4
   and reported:find("Window 1:", 1, true) and reported:find("Display A:", 1, true),
   "The check after restore must report the window and the display that missed their desktops, and nothing else")
+
+-- The old position now belongs to a surviving desktop. Do not put the editor
+-- on a random unused desktop or the old ID that migrated to display B.
+currentDesktops = { A = { 1, 3, 2 }, B = { 10, 679 } }
+local drifted = layouts.restore(true)
+assert(#calls.assignments == 2 and calls.assignments[1].window == windows[2]
+  and calls.assignments[1].space == 3 and not calls.active.A,
+  "A conflicting desktop slot must be skipped while surviving desktop IDs keep their assignments")
+assert(table.concat(drifted.failures, "\n"):find("saved active desktop has no match", 1, true))
+
+local duplicate = { id = 20, pid = 2, bundle = "editor", title = "editor1", screen = "B",
+  spaces = { 10 }, frame = profile.windows[3].frame }
+profile.windows[#profile.windows + 1] = duplicate
+local exact, reopened = windows[1], fakeWindow(21, "editor", "editor1")
+windows[1], windowSpaces[21] = reopened, { 1 }
+assert(layouts.restore(true).restored == 2, "One title cannot identify two saved windows")
+windows[4] = exact
+assert(layouts.restore(true).restored == 4, "An exact match must be reserved before matching titles")
+windows[1], windows[4] = exact, nil
+profile.windows[#profile.windows] = nil
+
 print("Display restore checks passed")

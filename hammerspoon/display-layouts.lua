@@ -22,6 +22,15 @@ function M.signature()
   return signature(screens())
 end
 
+function M.topology()
+  local frames = hs.fnutils.imap(screens(), function(screen)
+    local f = screen.frame
+    return table.concat({ screen.uuid, f.x, f.y, f.w, f.h }, ":")
+  end)
+  table.sort(frames)
+  return table.concat(frames, "|")
+end
+
 function M.hasProfile()
   return profiles[M.signature()] ~= nil
 end
@@ -29,6 +38,19 @@ end
 local function notify(message)
   print("Display layouts: " .. message)
   hs.alert.show(message)
+end
+
+local function standardApp(window)
+  if not window:id() or not window:isStandard() or window:isFullScreen() then return nil end
+  return window:application()
+end
+
+local function onlyUserSpace(spaces)
+  if #spaces == 1 and hs.spaces.spaceType(spaces[1]) == "user" then return spaces[1] end
+end
+
+local function userSpace(window)
+  return onlyUserSpace(hs.spaces.windowSpaces(window) or {})
 end
 
 function M.save(name)
@@ -42,12 +64,18 @@ function M.save(name)
     snapshot.spaces[screen.uuid] = desktops.list(screen.uuid)
   end
   for _, window in ipairs(M.windows:getWindows()) do
-    local spaces = hs.spaces.windowSpaces(window) or {}
-    if window:isStandard() and not window:isFullScreen() and #spaces == 1
-      and hs.spaces.spaceType(spaces[1]) == "user" then
-      table.insert(snapshot.windows, { id = window:id(), pid = window:application():pid(),
-        bundle = window:application():bundleID(), title = window:title(),
-        screen = window:screen():getUUID(), frame = window:frame().table, spaces = spaces })
+    local app = standardApp(window)
+    local bundle = app and app:bundleID()
+    local space = bundle and userSpace(window)
+    if space then
+      local screen = hs.fnutils.find(snapshot.screens, function(s)
+        return hs.fnutils.contains(snapshot.spaces[s.uuid], space)
+      end)
+      if screen then
+        table.insert(snapshot.windows, { id = window:id(), pid = app:pid(),
+          bundle = bundle, title = window:title(), screen = screen.uuid,
+          frame = window:frame().table, spaces = { space } })
+      end
     end
   end
   if #snapshot.windows == 0 then
@@ -60,55 +88,95 @@ function M.save(name)
   return true
 end
 
+local function uniqueBy(items, key)
+  local index = {}
+  for _, item in ipairs(items) do
+    local k = key(item)
+    if k then
+      if index[k] == nil then index[k] = item else index[k] = false end
+    end
+  end
+  return index
+end
+
 -- Reserve exact matches first. A changed title can fall back to the app only
 -- when that app had one saved window and has one unmatched current window.
 local function matchWindows(saved)
-  local available = hs.fnutils.filter(M.windows:getWindows(), function(w)
-    return w:isStandard() and not w:isFullScreen()
-  end)
-  local result, used = {}, {}
-  local predicates = {
-    function(s, w) return s.id == w:id() and s.pid == w:application():pid() end,
-    function(s, w) return s.title == w:title() end,
-    function(s)
-      return #hs.fnutils.filter(saved, function(other) return other.bundle == s.bundle end) == 1
+  local available = {}
+  for _, window in ipairs(M.windows:getWindows()) do
+    local app = standardApp(window)
+    local bundle = app and app:bundleID()
+    if bundle and userSpace(window) then
+      available[#available + 1] = { window = window, bundle = bundle,
+        id = window:id(), pid = app:pid(), title = window:title() }
+    end
+  end
+  local app = function(item) return item.bundle end
+  local savedApps = uniqueBy(saved, app)
+  local keys = {
+    function(item)
+      return item.bundle and table.concat({ item.bundle, item.pid, item.id }, ":")
     end,
+    function(item)
+      return item.bundle and item.title and item.title ~= "" and (item.bundle .. ":" .. item.title)
+    end,
+    function(item) return savedApps[item.bundle] and item.bundle end,
   }
-  for _, predicate in ipairs(predicates) do
-    for i, item in ipairs(saved) do
-      if not result[i] then
-        local candidates = hs.fnutils.filter(available, function(w)
-          return not used[w:id()] and item.bundle == w:application():bundleID() and predicate(item, w)
-        end)
-        if #candidates == 1 then
-          result[i], used[candidates[1]:id()] = candidates[1], true
-        end
+  local result, used = {}, {}
+  local remaining = saved
+  for _, key in ipairs(keys) do
+    local savedIndex = uniqueBy(remaining, key)
+    local openIndex = uniqueBy(hs.fnutils.filter(available, function(item)
+      return not used[item.id]
+    end), key)
+    for k, item in pairs(savedIndex) do
+      local match = openIndex[k]
+      if item and match then
+        result[item], used[match.id] = match.window, true
       end
     end
+    remaining = hs.fnutils.filter(remaining, function(item) return not result[item] end)
   end
   return result
 end
 
 -- macOS can give a desktop a new ID or hand it to another display after a reconnect,
--- so a saved ID that is gone falls back to the desktop in the same position.
+-- so a saved ID that is gone falls back to its old slot if it is unclaimed.
 local function mapDesktops(saved, current)
   local targets, used = {}, {}
   for _, id in ipairs(saved) do
     if hs.fnutils.contains(current, id) then targets[id], used[id] = id, true end
   end
   for i, id in ipairs(saved) do
-    if not targets[id] then
-      local target = (current[i] and not used[current[i]]) and current[i]
-        or hs.fnutils.find(current, function(candidate) return not used[candidate] end)
-      if target then targets[id], used[target] = target, true end
+    local target = current[i]
+    if not targets[id] and target and not used[target] then
+      targets[id], used[target] = target, true
     end
   end
   return targets
 end
 
+local function targetsFor(profile)
+  local targets = {}
+  for uuid, saved in pairs(profile.spaces) do
+    targets[uuid] = mapDesktops(saved, desktops.list(uuid))
+  end
+  return targets
+end
+
+local function windowTarget(targets, item)
+  return (targets[item.screen] or {})[item.spaces[1]]
+end
+
 local function translate(frame, oldScreen, newScreen)
   return { x = newScreen.x + frame.x - oldScreen.x, y = newScreen.y + frame.y - oldScreen.y,
     w = frame.w, h = frame.h }
+end
+
+local function atFrame(window, target)
+  local current = window:frame()
+  return current and math.abs(current.x - target.x) <= 1 and math.abs(current.y - target.y) <= 1
+    and math.abs(current.w - target.w) <= 1 and math.abs(current.h - target.h) <= 1
 end
 
 local function append(list, more)
@@ -127,40 +195,49 @@ local function restore()
   for uuid, saved in pairs(profile.spaces) do wanted[uuid] = #saved end
   local failures = desktops.ensureCount(wanted)
 
-  local targets = {}
-  for uuid, saved in pairs(profile.spaces) do
-    for savedID, id in pairs(mapDesktops(saved, desktops.list(uuid))) do targets[savedID] = id end
-  end
-
+  local targets = targetsFor(profile)
   local matches = matchWindows(profile.windows)
-  local placed = {}
-  for i, item in ipairs(profile.windows) do
-    if matches[i] then placed[#placed + 1] = { item = item, window = matches[i] } end
-  end
-  for _, p in ipairs(placed) do
-    local old = hs.fnutils.find(profile.screens, function(s) return s.uuid == p.item.screen end)
-    p.window:setFrame(translate(p.item.frame, old.frame, hs.screen.find(p.item.screen):fullFrame()), 0)
-  end
-
-  local assignments = {}
-  for _, p in ipairs(placed) do
-    local space = targets[p.item.spaces[1]]
-    if space then
-      assignments[#assignments + 1] = { window = p.window, space = space }
-    else
-      failures[#failures + 1] = p.item.bundle .. ": saved desktop has no match on this display"
+  local placed, assignments, postconditions = {}, {}, {}
+  for _, item in ipairs(profile.windows) do
+    local window = matches[item]
+    if window then
+      local old = hs.fnutils.find(profile.screens, function(s) return s.uuid == item.screen end)
+      local screen = hs.screen.find(item.screen)
+      if old and screen then
+        placed[#placed + 1] = { window = window, frame = translate(item.frame, old.frame, screen:fullFrame()) }
+      end
+      local space = windowTarget(targets, item)
+      if space then
+        assignments[#assignments + 1] = { window = window, space = space }
+      else
+        failures[#failures + 1] = item.bundle .. ": saved desktop has no match on this display"
+      end
     end
   end
   append(failures, desktops.assign(assignments))
 
   local active = {}
-  for uuid, savedID in pairs(profile.activeSpaces) do active[uuid] = targets[savedID] end
+  for uuid, savedID in pairs(profile.activeSpaces) do
+    -- Full-screen Spaces were never saved as user desktops.
+    if hs.fnutils.contains(profile.spaces[uuid] or {}, savedID) then
+      active[uuid] = targets[uuid][savedID]
+      if not active[uuid] then
+        failures[#failures + 1] = "Display " .. uuid .. ": saved active desktop has no match"
+      end
+    end
+  end
   append(failures, desktops.activate(active))
 
-  local postconditions = hs.fnutils.imap(assignments, function(a)
-    return { problem = "Window " .. a.window:id() .. ": desktop assignment did not change",
-      holds = function() return hs.fnutils.contains(hs.spaces.windowSpaces(a.window) or {}, a.space) end }
-  end)
+  -- WindowServer can reposition a window when sending it to another display.
+  for _, p in ipairs(placed) do
+    if not atFrame(p.window, p.frame) then p.window:setFrame(p.frame, 0) end
+    postconditions[#postconditions + 1] = { problem = "Window " .. p.window:id() .. ": saved frame did not stick",
+      holds = function() return atFrame(p.window, p.frame) end }
+  end
+  for _, a in ipairs(assignments) do
+    postconditions[#postconditions + 1] = { problem = "Window " .. a.window:id() .. ": desktop assignment did not stick",
+      holds = function() return userSpace(a.window) == a.space end }
+  end
   for uuid, space in pairs(active) do
     postconditions[#postconditions + 1] = { problem = "Display " .. uuid .. ": active desktop did not change",
       holds = function() return hs.spaces.activeSpaceOnScreen(uuid) == space end }
@@ -176,16 +253,16 @@ function M.restore(quiet)
     print("Display layouts: " .. tostring(postconditions))
     return nil, postconditions
   end
-  local setup = M.signature()
+  local setup = M.topology()
   if M.verifyTimer then M.verifyTimer:stop() end
   M.verifyTimer = hs.timer.doAfter(1, function()
-    if M.signature() ~= setup then return end
+    if M.topology() ~= setup then return end
     local unmet = hs.fnutils.filter(postconditions, function(check) return not check.holds() end)
     append(result.failures, hs.fnutils.imap(unmet, function(check) return check.problem end))
     result.verified = true
     M.lastResult = result
     notify("Positioned " .. result.name .. ": " .. result.restored .. "/" .. result.saved .. " windows"
-      .. (#result.failures > 0 and "; desktop restore incomplete (see Console)" or ""))
+      .. (#result.failures > 0 and "; layout incomplete (see Console)" or ""))
     for _, failure in ipairs(result.failures) do print("Display layouts: " .. failure) end
   end)
   return result
