@@ -94,7 +94,7 @@ class InstallTest(unittest.TestCase):
         for target, prompt in (
             (".gitconfig", "install dotfiles"),
             (".config/opencode/plugins/example.js", "install OpenCode plugins"),
-            (".codex-work/config.toml", "install AI instructions"),
+            (".codex-work/skills", "install AI instructions"),
         ):
             with self.subTest(target=target):
                 (self.home / target).unlink()
@@ -148,6 +148,26 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(list(target.parent.glob("*.bak.*")), [])
         self.run_script("ai/install.sh")
         self.run_script("ai/install.sh", "--check")
+
+    def test_codex_config_migration_keeps_work_edits_on_reinstall(self):
+        personal = self.home / ".codex/config.toml"
+        work = self.home / ".codex-work/config.toml"
+        helper = "computer-use/Codex Computer Use.app/helper"
+        config = f'"notify" = ["{personal.parent}/{helper}", "turn-ended"]\n'
+        personal.write_text(config)
+        work.unlink()
+        work.symlink_to(personal)
+
+        self.assertNotEqual(self.run_script("ai/install.sh", "--check", check=False).returncode, 0)
+        self.assertTrue(work.is_symlink())
+        self.run_script("ai/install.sh")
+        self.assertFalse(work.is_symlink())
+        self.assertEqual(work.read_text(), config.replace(str(personal.parent), str(work.parent)))
+        work.write_text('model_reasoning_effort = "high"\n')
+        self.run_script("ai/install.sh")
+        self.run_script("ai/install.sh", "--check")
+        self.assertEqual(work.read_text(), 'model_reasoning_effort = "high"\n')
+        self.assertEqual(personal.read_text(), config)
 
     def test_ai_check_on_empty_home_creates_nothing(self):
         shutil.rmtree(self.home)

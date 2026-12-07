@@ -16,8 +16,35 @@ else
   chmod 700 "$work_dir"
 fi
 
-# Repair copied links and preserve any replaced settings in backups.
-shared=(skills config.toml AGENTS.md rules hooks.json)
+# Each desktop instance writes its own Computer Use helper into its base config.
+# Seed work once, including when migrating the old link to the personal config.
+work_config="$work_dir/config.toml"
+if [[ ! -f "$work_config" || -L "$work_config" || "$work_config" -ef "$personal_dir/config.toml" ]]; then
+  [[ "$CHECK_ONLY" == false ]] || exit 1
+  python3 - "$personal_dir" "$work_dir" <<'PY'
+from pathlib import Path
+import sys
+import tempfile
+
+personal, work = map(Path, sys.argv[1:])
+target = work / "config.toml"
+source = target if target.is_file() else personal / "config.toml"
+content = source.read_text()
+for relative in ("computer-use/Codex Computer Use.app/", ".tmp/bundled-marketplaces/"):
+    content = content.replace(f"{personal}/{relative}", f"{work}/{relative}")
+
+with tempfile.NamedTemporaryFile(dir=work, delete=False) as output:
+    pending = Path(output.name)
+    try:
+        output.write(content.encode())
+        output.flush()
+        pending.replace(target)
+    finally:
+        pending.unlink(missing_ok=True)
+PY
+fi
+
+shared=(skills AGENTS.md rules hooks.json)
 for name in "${shared[@]}"; do
   target="$work_dir/$name"
   [[ -e "$personal_dir/$name" ]] || continue

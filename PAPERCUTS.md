@@ -63,3 +63,7 @@ CLAUDE.md lists gpf as a plain force push and br as a configured Git alias, but 
 
 hammerspoon/agent-browser.lua used the shared window filter to detect new testing windows, which missed a second Chrome process with the same application name. Per-process application watchers now track and place windows from independent agent browsers.
 
+2026-11-26T18:29:45.109Z - codex - Jamison Dance
+
+ai/install-codex-accounts.sh links both accounts to the same config.toml. When the two desktop instances install their account-specific Computer Use notify helpers, that shared file can end up with duplicate top-level notify keys and both instances fail to read it.
+

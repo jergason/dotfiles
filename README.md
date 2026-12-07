@@ -109,9 +109,9 @@ The installer links these files from each work directory to its personal directo
 | Agent | Shared files and directories |
 | --- | --- |
 | Claude Code | `skills/`, `settings.json`, `commands/`, `hooks/`, `CLAUDE.md` |
-| Codex | `skills/`, `config.toml`, `AGENTS.md`, `rules/`, `hooks.json` when present |
+| Codex | `skills/`, `AGENTS.md`, `rules/`, `hooks.json` when present |
 
-Codex also shares user skills in `~/.agents/skills`. Each account keeps its own authentication, session history, and plugin state.
+Codex also shares user skills in `~/.agents/skills`. Each account keeps its own `config.toml`, authentication, session history, and plugin state. The installer copies the current settings into the work config once. Later installs preserve edits to either file. This lets each ChatGPT window write its own Computer Use notification command.
 
 Install plugins separately per account. Do not symlink Claude's `plugins/` directory between accounts. Its registry stores absolute paths under `CLAUDE_CONFIG_DIR`.
 
