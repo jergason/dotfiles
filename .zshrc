@@ -224,3 +224,6 @@ case ":$PATH:" in
   *) export PATH="$PATH:$PNPM_HOME/bin" ;;
 esac
 # pnpm end
+
+# opencode
+export PATH=/Users/jamison/.opencode/bin:$PATH
