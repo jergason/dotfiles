@@ -85,7 +85,7 @@ The wrappers in `ai/claude_account.zsh` and `ai/codex_account.zsh` select an acc
 | `claude-personal`, `codex-personal` | Personal |
 | `claude-whoami`, `codex-whoami` | Show the selected account directory. Codex also checks login status. |
 
-Work accounts use `~/.claude-work` and `~/.codex-work`. Personal accounts use `~/.claude` and `~/.codex`. These wrappers apply to terminal launches. Desktop apps use their own active account.
+Work accounts use `~/.claude-work` and `~/.codex-work`. Personal accounts use `~/.claude` and `~/.codex`. On macOS, a fresh ChatGPT launch uses work. If personal is already running, Finder can focus that instance. Open **ChatGPT Work** in Applications to open or focus work explicitly, or run `osascript -l JavaScript ~/code/dotfiles/ai/chatgpt-work.js`. Run `chatgpt-personal` in zsh for personal. Both windows can stay open.
 
 ### Sign in on a new machine
 

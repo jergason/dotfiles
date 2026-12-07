@@ -67,3 +67,7 @@ hammerspoon/agent-browser.lua used the shared window filter to detect new testin
 
 ai/install-codex-accounts.sh links both accounts to the same config.toml. When the two desktop instances install their account-specific Computer Use notify helpers, that shared file can end up with duplicate top-level notify keys and both instances fail to read it.
 
+2026-11-26T18:47:52.440Z - codex - Jamison Dance
+
+The AI account instructions assumed a Finder double-click always started the work profile. Finder can focus the existing personal process, so ChatGPT Work now targets the work instance explicitly.
+

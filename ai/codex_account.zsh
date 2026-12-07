@@ -27,6 +27,23 @@ _codex_account_home() {
   esac
 }
 
+# ChatGPT starts an interactive login shell to read its environment on macOS.
+# Only its startup probe should pick the Dock account. Explicit launches keep theirs.
+if [[ "$OSTYPE" == darwin* && ${CODEX_SHELL:-} == 1 &&
+      ${ZSH_EXECUTION_STRING:-} == *'_SHELL_ENV_DELIMITER_'* &&
+      -z ${CODEX_ELECTRON_USER_DATA_PATH:-} ]]; then
+  export CODEX_HOME="$(_codex_account_home work)"
+fi
+
+chatgpt-personal() {
+  local ui_dir="$HOME/Library/Application Support/ChatGPT-Personal"
+  mkdir -p -m 700 "$ui_dir" || return
+  /usr/bin/open -n \
+    --env "CODEX_HOME=$(_codex_account_home personal)" \
+    --env "CODEX_ELECTRON_USER_DATA_PATH=$ui_dir" \
+    /Applications/ChatGPT.app --args "--user-data-dir=$ui_dir"
+}
+
 _codex_uses_runtime_config() {
   while (( $# )); do
     case "$1" in
