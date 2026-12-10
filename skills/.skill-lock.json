@@ -274,6 +274,16 @@
       "sourceUrl": "https://github.com/jergason/skills.git",
       "updatedAt": "2026-11-25T21:31:23.020Z"
     },
+    "visualize-code": {
+      "commit": "2335d73bf5fee659a2d97649d2bec62e6a891982",
+      "installedAt": "2026-12-07T20:12:07.187Z",
+      "skillFolderHash": "6069de270515f7ef090e8eefcb12f0e6833502c1",
+      "skillPath": "visualize-code/SKILL.md",
+      "source": "jergason/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/jergason/skills.git",
+      "updatedAt": "2026-12-07T20:12:07.187Z"
+    },
     "writing-readmes": {
       "commit": "5072de648526f9d4d6381865de46f610013c3319",
       "installedAt": "2026-11-26T02:27:12.031Z",
