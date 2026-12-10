@@ -76,7 +76,7 @@ Skill updates modify the tracked lockfile through its symlink. Review and commit
 
 ## Use work and personal AI accounts
 
-The wrappers in `ai/claude_account.zsh` and `ai/codex_account.zsh` select an account by project directory. `ai/ai_account.zsh` lists work directories. All others use personal accounts.
+The terminal wrappers and the [BB plugin](#use-the-same-logins-in-bb) share one [account rule](ai/ai_account.zsh). Repos with a Git remote in the `drplt` GitHub organization use work, including forks with a Droplet upstream. Under `~/code`, the rule also recognizes `drplt` or `droplet` as a word in a folder name and the other work folders listed in the file. Linked worktrees follow their main checkout. Other directories use personal.
 
 | Command | Account selection |
 | --- | --- |
@@ -94,13 +94,27 @@ After AI setup, sign in to each account:
 ```zsh
 claude-personal auth login
 claude-work auth login
+codex-personal login
 codex-work login
 codex-work login status
 ```
 
 Copied Claude config does not include macOS Keychain credentials. Sign in once per account on the new machine.
 
-For Codex, choose the business workspace during work sign-in. An existing `~/.codex` login stays personal. Use `codex-personal login` to sign in to that account again. The wrapper requires ChatGPT login and stores credentials in each account directory.
+For Codex, choose the business workspace during work sign-in. You can skip `codex-personal login` if `codex-personal login status` already reports a ChatGPT login. The wrapper stores credentials in each account directory.
+
+### Use the same logins in BB
+
+On the Mac running BB, install the local plugin once from `~/code/dotfiles`.
+
+```zsh
+bb plugin build ai/bb-plugin-ai-accounts
+bb plugin install ./ai/bb-plugin-ai-accounts
+```
+
+The plugin reads `ai/ai_account.zsh` when BB prepares a Codex or Claude Code thread. Edit that file to change routing. To pick up an edit in an open zsh shell, run `source ~/code/dotfiles/ai/ai_account.zsh`.
+
+Run `bb ai-accounts` from a BB thread to see its login directories. Outside a thread, use `bb project list` to find the project ID, then run `bb ai-accounts --project <id>` to check its default checkout.
 
 ### Shared settings and separate plugins
 
