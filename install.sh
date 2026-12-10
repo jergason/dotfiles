@@ -58,13 +58,14 @@ clone_if_missing() {
   fi
 }
 
-nerd_fonts_installed() {
+meslo_font_installed() {
   local font_dir font_file
   for font_dir in "$HOME/Library/Fonts" /Library/Fonts \
     "${XDG_DATA_HOME:-$HOME/.local/share}/fonts" "$HOME/.fonts" \
     /usr/local/share/fonts /usr/share/fonts; do
     [ -d "$font_dir" ] || continue
-    font_file=$(find "$font_dir" -type f \( -iname '*nerd*.ttf' -o -iname '*nerd*.otf' \) -print -quit)
+    font_file=$(find -L "$font_dir" -type f \( -iname 'MesloLGMNerdFont-Regular.[ot]tf' \
+      -o -iname 'Meslo LG M Regular Nerd Font Complete.[ot]tf' \) -print -quit)
     if [ -n "$font_file" ]; then
       return 0
     fi
@@ -250,8 +251,8 @@ elif get_confirmation "install AI instructions, skill lockfile, and Codex accoun
   bash "${SCRIPT_DIR}/ai/install.sh"
 fi
 
-if nerd_fonts_installed; then
-  echo "Nerd Fonts are already installed."
+if meslo_font_installed; then
+  echo "MesloLGM Nerd Font is already installed."
 elif get_confirmation "install fonts"; then
   clone_if_missing git@github.com:ryanoasis/nerd-fonts.git "$CODE_DIR/nerd-fonts" --depth=1
   (

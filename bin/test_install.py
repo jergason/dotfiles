@@ -60,7 +60,7 @@ class InstallTest(unittest.TestCase):
             "code/nvim-config", ".oh-my-zsh", ".nvm", "Library/Fonts",
         ):
             (self.home / name).mkdir(parents=True, exist_ok=True)
-        for name in (".oh-my-zsh/oh-my-zsh.sh", ".nvm/nvm.sh", "Library/Fonts/TestNerdFont.ttf"):
+        for name in (".oh-my-zsh/oh-my-zsh.sh", ".nvm/nvm.sh", "Library/Fonts/MesloLGMNerdFont-Regular.ttf"):
             (self.home / name).write_text("# installed\n")
         for source, target in (
             (".zshrc", ".zshrc"), (".gitconfig", ".gitconfig"),
@@ -89,6 +89,14 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("Do you want", result.stdout)
         self.assertIn("Dotfiles are already installed.", result.stdout)
         self.assertFalse(self.brew_log.exists())
+
+    def test_other_nerd_fonts_do_not_satisfy_ghostty_font_check(self):
+        # Keep system-wide fonts on the host out of the temporary installation.
+        self.command("find", '[[ "$*" == *"$HOME/"* ]] || exit 0\nexec /usr/bin/find "$@"\n')
+        fonts = self.home / "Library/Fonts"
+        (fonts / "MesloLGMNerdFont-Regular.ttf").rename(fonts / "MesloLGMNerdFontMono-Regular.ttf")
+        result = self.run_script()
+        self.assertIn("Do you want to install fonts?", result.stdout)
 
     def test_missing_links_are_repaired_then_skipped(self):
         for target, prompt in (

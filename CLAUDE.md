@@ -10,7 +10,7 @@ Personal macOS dotfiles. `install.sh` links config files into the home directory
 | `.gitconfig` | Git aliases and defaults |
 | `ghostty-config` | Ghostty config and optional shaders |
 | `ghostty-themes.zsh` | Loads the `themes` command from `bin/ghostty-themes` |
-| `alias_reminder.zsh` | Suggests aliases before commands run |
+| `alias_reminder.zsh` | Loaded by `.zshrc` to suggest aliases before commands run |
 | `gitclean.zsh` | Defines the `gitclean` branch cleanup command |
 | `shaders/` | GLSL shaders for Ghostty |
 | `homebrew-packages.txt` | Homebrew formulae |

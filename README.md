@@ -18,17 +18,7 @@ Put machine-specific shell settings in `~/.zshrc.local`.
 
 ## Open Droplet branches and PRs in Ghostty
 
-The launcher lives in `~/code/drplt-open`. Follow that checkout's README, then run `pnpm install` and `pnpm build` there.
-
-Open a new shell, or load the alias:
-
-```zsh
-source ~/code/dotfiles/drplt-open.zsh
-drplt-open          # Browse PRs or enter a branch or URL
-drplt-open --help   # Show options and keyboard controls
-```
-
-The alias runs `~/code/drplt-open/dist/cli.js`. Rebuild after launcher source changes. The Droplet app checkout is `~/code/drplt`.
+With Droplet checked out at `~/code/drplt`, run `dopen` from any directory to browse PRs or `dopen feature/my-branch` to open a branch. For installation and other checkout locations, see the [drplt-open README](https://github.com/drplt/drplt-open#install).
 
 ## Change Ghostty themes
 
@@ -52,7 +42,9 @@ Favorites live in `ghostty-favorites.json`. Edit it to reorder the light and dar
 
 Commands default to both modes. Use `light` or `dark` to change one. macOS controls which mode Ghostty displays.
 
-The helper edits this checkout's `ghostty-config`, linked to `~/.config/ghostty/config` by the installer. Theme and favorite changes appear in your Git diff. See the [Ghostty browser investigation](NEXT_STEPS.md) for a previously diagnosed freeze.
+The helper edits this checkout's `ghostty-config`, linked to `~/.config/ghostty/config` by the installer. Theme and favorite changes appear in your Git diff.
+
+To check the interactive browser, run `themes` in a Ghostty split. Press the down arrow and check that the selection moves and the preview changes. Press Escape and check that the shell returns with an empty command line.
 
 ## Set up shared AI configuration
 
